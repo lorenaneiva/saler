@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Actions\PlanPaymentDistribution;
 use App\Models\Payment;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -18,6 +19,11 @@ class CustomerPaymentRequest extends FormRequest
             'method' => ['required', Rule::in(array_keys(Payment::Methods))],
             'notes' => ['nullable', 'string', 'max:2000'],
             'distribution_signature' => ['nullable', 'string', 'size:40'],
+            'distribution_mode' => ['nullable', Rule::in([PlanPaymentDistribution::Automatic, PlanPaymentDistribution::Manual])],
+            'anticipate' => ['nullable', 'boolean'],
+            'allocations' => ['nullable', 'array', 'max:500'],
+            'allocations.*' => ['nullable', 'string', 'max:30'],
+            'sale_installment_id' => ['nullable', 'integer'],
         ];
     }
 
@@ -32,6 +38,10 @@ class CustomerPaymentRequest extends FormRequest
             'notes.max' => 'A observação deve ter até 2.000 caracteres.',
             'notes.string' => 'A observação deve ser um texto.',
             'distribution_signature.*' => 'Revise a distribuição do pagamento e confirme novamente.',
+            'distribution_mode.*' => 'Escolha a distribuição automática ou manual.',
+            'anticipate.*' => 'Confirme ou recuse a antecipação de parcelas.',
+            'allocations.*' => 'Informe valores válidos para cada conta selecionada.',
+            'sale_installment_id.*' => 'Selecione uma parcela desta venda.',
         ];
     }
 }

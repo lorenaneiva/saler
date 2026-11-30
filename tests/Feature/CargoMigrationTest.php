@@ -20,8 +20,8 @@ class CargoMigrationTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
-    /** The three Security migrations, newest first, as `migrate:rollback --step=3` undoes them. */
-    private const SecurityMigrations = 3;
+    /** First of the three Security migrations; rolling back to it also undoes every later migration. */
+    private const FirstSecurityMigration = '2026_11_27_142953';
 
     public function test_an_empty_database_gets_both_roles_and_no_users(): void
     {
@@ -43,7 +43,7 @@ class CargoMigrationTest extends TestCase
         ];
         $before = $counts();
 
-        $this->artisan('migrate:rollback', ['--step' => self::SecurityMigrations])->assertSuccessful();
+        $this->artisan('migrate:rollback', ['--step' => $this->migrationsSinceSecurity()])->assertSuccessful();
         $this->assertFalse(Schema::hasTable('cargos'));
         $this->assertFalse(Schema::hasColumn('users', 'cargo_id'));
         DB::table('users')->insert(['name' => 'Usuária antiga', 'email' => 'antiga@exemplo.com', 'password' => Hash::make('senha-antiga-123'), 'created_at' => now(), 'updated_at' => now()]);
@@ -92,5 +92,13 @@ class CargoMigrationTest extends TestCase
         $this->expectException(QueryException::class);
 
         Cargo::query()->where('slug', Cargo::Administrador)->delete();
+    }
+
+    private function migrationsSinceSecurity(): int
+    {
+        return count(array_filter(
+            glob(database_path('migrations/*.php')),
+            fn (string $path): bool => basename($path) >= self::FirstSecurityMigration,
+        ));
     }
 }

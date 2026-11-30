@@ -68,6 +68,8 @@ Route::middleware(['auth', 'auth.session', 'active', 'password.changed'])->group
     Route::permanentRedirect('/estoque', '/produtos');
     Route::permanentRedirect('/estoque/motivos', '/produtos/motivos-de-ajuste');
     Route::permanentRedirect('/estoque/{product}', '/produtos/{product}')->whereNumber('product');
+    Route::get('/vendas/parcelamento/previa', [SaleController::class, 'installmentPreview'])->name('sales.installments.preview');
+    Route::get('/vendas/{sale}/pagamentos/previa', [CustomerPaymentController::class, 'salePreview'])->name('sales.payments.preview');
     Route::post('/vendas/{sale}/pagamentos', [SalePaymentController::class, 'store'])->name('sales.payments.store');
     Route::resource('vendas', SaleController::class)
         ->parameters(['vendas' => 'sale'])

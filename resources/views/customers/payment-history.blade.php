@@ -24,6 +24,9 @@
                         @foreach ($payment->allocations as $allocation)
                             <li class="whitespace-nowrap">
                                 <a href="{{ route('sales.show', $allocation->sale_id) }}" class="cell-link">Compra {{ $allocation->sale_id }}</a>
+                                @if ($allocation->installment)
+                                    · parcela {{ $allocation->installment->number }}
+                                @endif
                                 · <x-ui.money :value="$allocation->amount" />
                             </li>
                         @endforeach

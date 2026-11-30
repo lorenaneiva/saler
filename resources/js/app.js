@@ -2,6 +2,7 @@ import { initializeProductEditor } from './product-editor';
 import { focusFormControl, initializeAutocompletes, syncAutocomplete } from './autocomplete';
 import { fetchLivePage, initializeLiveSearch, replaceLiveRegions } from './live-search';
 import { initializePaymentDistributions } from './payment-distribution';
+import { initializeInstallmentPlans } from './installment-plan';
 import { commercialSummary, normalizePlainDecimal } from './product-pricing';
 import { renderCommercialSummary } from './commercial-summary';
 import { initializeTableFillers } from './table-fillers';
@@ -12,6 +13,7 @@ const confirmations = new WeakSet();
 initializeAutocompletes();
 initializeLiveSearch();
 initializePaymentDistributions();
+initializeInstallmentPlans();
 initializeTableFillers();
 
 document.querySelectorAll('[data-inline-editor]').forEach(initializeInlineEditor);

@@ -15,8 +15,10 @@
             ? $visibleItems.' de '.$sale->items_count.' '.($sale->items_count === 1 ? 'item' : 'itens')
             : $sale->items_count.' '.($sale->items_count === 1 ? 'item' : 'itens');
         $paymentsMeta = request()->filled('q_pagamentos')
-            ? $payments->total().' de '.$sale->payments_count.' '.($sale->payments_count === 1 ? 'pagamento' : 'pagamentos')
-            : $sale->payments_count.' '.($sale->payments_count === 1 ? 'pagamento' : 'pagamentos');
+            ? $payments->total().' de '.$paymentsCount.' '.($paymentsCount === 1 ? 'pagamento' : 'pagamentos')
+            : $paymentsCount.' '.($paymentsCount === 1 ? 'pagamento' : 'pagamentos');
+        $installmentCount = $sale->installmentCount();
+        $canPayInstallments = $isCompleted && $openInstallments->isNotEmpty();
     @endphp
 
     <div class="grid gap-4">
@@ -33,6 +35,12 @@
                         <dt>Data da venda</dt>
                         <dd>{{ $sale->sold_on->format('d/m/Y') }}</dd>
                     </div>
+                    @if ($installmentCount)
+                        <div>
+                            <dt>Condição</dt>
+                            <dd>Parcelada em {{ $installmentCount }}x</dd>
+                        </div>
+                    @endif
                 </dl>
                 <dl class="sale-total">
                     <dt>Total da venda</dt>
@@ -107,9 +115,47 @@
             </tfoot>
         </x-ui.data-table>
 
+        @if ($installmentCount)
+            <x-ui.data-table id="sale-installments" title="Parcelas" :meta="$installmentCount.' parcelas'">
+                <thead>
+                    <tr>
+                        <th scope="col">Parcela</th>
+                        <th scope="col">Vencimento</th>
+                        <th scope="col" class="money">Valor original</th>
+                        <th scope="col" class="money">Valor pago</th>
+                        <th scope="col" class="money">Saldo pendente</th>
+                        <th scope="col">Situação</th>
+                        <th scope="col" class="text-right">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($sale->installments as $installment)
+                        <tr>
+                            <th scope="row">{{ $installment->label($installmentCount) }}</th>
+                            <td>{{ $installment->due_on->format('d/m/Y') }}</td>
+                            <td class="money"><x-ui.money :value="$installment->amount" /></td>
+                            <td class="money"><x-ui.money :value="$installment->paidAmount()" /></td>
+                            <td class="money"><x-ui.money :value="$installment->outstandingAmount()" /></td>
+                            <td><x-ui.installment-status :installment="$installment" /></td>
+                            <td>
+                                <div class="row-actions">
+                                    @if ($isCompleted && ! $installment->isPaid())
+                                        <button type="button" class="button-secondary button-small" data-dialog-open="installment-payment" data-installment-id="{{ $installment->id }}"
+                                            aria-label="Registrar pagamento da parcela {{ $installment->label($installmentCount) }}">Pagar</button>
+                                    @else
+                                        <x-ui.blank />
+                                    @endif
+                                </div>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </x-ui.data-table>
+        @endif
+
         <x-ui.data-table id="sale-payments" title="Pagamentos desta venda" :meta="$paymentsMeta" :paginator="$payments">
             <x-slot:filters>
-                <x-ui.list-search label="Buscar pagamento" placeholder="Número, forma ou observação" name="q_pagamentos" :keep="['q_itens']" :disabled="$sale->payments_count === 0" />
+                <x-ui.list-search label="Buscar pagamento" placeholder="Número, forma ou observação" name="q_pagamentos" :keep="['q_itens']" :disabled="$paymentsCount === 0" />
             </x-slot:filters>
             <x-slot:actions>
                 <span id="sale-payment-action" class="contents" data-live-region>
@@ -122,6 +168,9 @@
                     <x-ui.sort-header :sort="$paymentsSort" column="numero">Pagamento</x-ui.sort-header>
                     <x-ui.sort-header :sort="$paymentsSort" column="data">Data</x-ui.sort-header>
                     <x-ui.sort-header :sort="$paymentsSort" column="forma">Forma de pagamento</x-ui.sort-header>
+                    @if ($installmentCount)
+                        <th scope="col">Destino</th>
+                    @endif
                     <x-ui.sort-header :sort="$paymentsSort" column="valor" class="money">Valor abatido nesta venda</x-ui.sort-header>
                 </tr>
             </thead>
@@ -131,31 +180,52 @@
                         <th scope="row">{{ $payment->id }}</th>
                         <td>{{ $payment->paid_on->format('d/m/Y') }}</td>
                         <td>{{ \App\Models\Payment::Methods[$payment->method] }}</td>
-                        <td class="money"><x-ui.money :value="$payment->allocation->amount" /></td>
+                        @if ($installmentCount)
+                            <td>{{ $payment->allocations->map(fn ($allocation) => $allocation->installment ? 'Parcela '.$allocation->installment->label($installmentCount) : 'Entrada')->implode(', ') }}</td>
+                        @endif
+                        <td class="money"><x-ui.money :value="$payment->sale_amount" /></td>
                     </tr>
                 @empty
-                    @if ($sale->payments_count === 0)
-                        <x-ui.empty :columns="4" title="Nenhum pagamento vinculado a esta venda.">
+                    @if ($paymentsCount === 0)
+                        <x-ui.empty :columns="$installmentCount ? 5 : 4" title="Nenhum pagamento vinculado a esta venda.">
                             {{ $hasOutstandingAmount ? 'Use “Registrar pagamento” para receber o saldo em aberto desta venda.' : 'Não há valores a receber nesta venda.' }}
                         </x-ui.empty>
                     @else
-                        <x-ui.empty :columns="4">Nenhum pagamento corresponde à busca.</x-ui.empty>
+                        <x-ui.empty :columns="$installmentCount ? 5 : 4">Nenhum pagamento corresponde à busca.</x-ui.empty>
                     @endif
                 @endforelse
             </tbody>
         </x-ui.data-table>
     </div>
 
-    <x-ui.dialog id="sale-payment" title="Registrar pagamento" :auto-open="$errors->any()" drawer inline-fallback>
+    <x-ui.dialog id="sale-payment" title="Registrar pagamento" :auto-open="$errors->any() && ! old('sale_installment_id')" drawer inline-fallback>
         <div id="sale-payment-form" class="contents" data-live-region>
             @include('customers.payment-form', [
                 'action' => route('sales.payments.store', $sale),
                 'outstandingTotal' => (string) $outstandingAmount,
                 'balanceLabel' => 'Saldo em aberto desta venda',
                 'allocationHint' => 'O pagamento será destinado exclusivamente à venda #'.$sale->id.'.',
+                'distributionPreviewUrl' => $installmentCount && $canReceivePayment ? route('sales.payments.preview', $sale) : null,
+                'distributionHint' => 'O pagamento fica nesta venda: primeiro as parcelas vencidas e as que vencem hoje, da mais antiga para a mais recente. Parcelas futuras só são antecipadas com a sua confirmação.',
                 'liveSubmit' => true,
                 'settledMessage' => $isCompleted ? 'Esta venda está quitada.' : 'Vendas canceladas não recebem pagamentos.',
             ])
         </div>
     </x-ui.dialog>
+
+    @if ($installmentCount)
+        <x-ui.dialog id="installment-payment" title="Pagar parcela" :auto-open="$errors->any() && old('sale_installment_id')" drawer inline-fallback>
+            <div id="installment-payment-form" class="contents" data-live-region>
+                @include('customers.payment-form', [
+                    'action' => route('sales.payments.store', $sale),
+                    'outstandingTotal' => (string) ($canPayInstallments ? $outstandingAmount : '0.00'),
+                    'balanceLabel' => 'Saldo em aberto desta venda',
+                    'installmentOptions' => $openInstallments,
+                    'allocationHint' => 'O pagamento será destinado exclusivamente à parcela escolhida.',
+                    'liveSubmit' => true,
+                    'settledMessage' => $isCompleted ? 'Todas as parcelas estão pagas.' : 'Vendas canceladas não recebem pagamentos.',
+                ])
+            </div>
+        </x-ui.dialog>
+    @endif
 @endsection

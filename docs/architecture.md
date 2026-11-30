@@ -53,12 +53,14 @@ erDiagram
     PRODUCT ||--o{ SALE_ITEM : vendido
     PAYMENT ||--o{ PAYMENT_ALLOCATION : distribui
     SALE ||--o{ PAYMENT_ALLOCATION : recebe
+    SALE ||--o{ SALE_INSTALLMENT : parcela
+    SALE_INSTALLMENT ||--o{ PAYMENT_ALLOCATION : recebe
     STOCK_MOVEMENT ||--o| STOCK_ADJUSTMENT : detalha
     STOCK_ADJUSTMENT_REASON ||--o{ STOCK_ADJUSTMENT : justifica
     CARGO ||--o{ USER : define
 ```
 
-`categories` tem `is_active` e `has_had_products` (histórico de vínculo usado para impedir exclusão), ausentes na modelagem lógica original (imagem removida em 26/11/2026; o diagrama acima e as migrations são a referência atual). `products.supplier_id` é opcional e aponta para um fornecedor preferencial cadastrado. A compra registra seu próprio fornecedor. Os itens de compra/venda guardam snapshots de custo/preço e quantidade; não existe tabela de parcelas. `PaymentAllocation` é a associação entre um pagamento único e uma ou mais vendas. `StockMovement` liga movimentações a itens de compra ou venda, usuário e, em ajustes manuais, a um detalhe `StockAdjustment` com motivo e saldos anterior/contado. Motivos usam a tabela/model `motivos`; detalhes de ajuste usam `ajustes_estoque`.
+`categories` tem `is_active` e `has_had_products` (histórico de vínculo usado para impedir exclusão), ausentes na modelagem lógica original (imagem removida em 26/11/2026; o diagrama acima e as migrations são a referência atual). `products.supplier_id` é opcional e aponta para um fornecedor preferencial cadastrado. A compra registra seu próprio fornecedor. Os itens de compra/venda guardam snapshots de custo/preço e quantidade. `sale_installments` (`sale_id`, `number`, `due_on`, `amount`; únicos `sale_id+number` e `id+sale_id`) guarda só o cronograma do crediário. `PaymentAllocation` é a associação entre um pagamento único e uma ou mais vendas; `sale_installment_id` (opcional) indica a parcela, com FK composta (`sale_installment_id`, `sale_id`) que impede apontar parcela de outra venda, e o único `payment_id+sale_id+sale_installment_id` (`NULLS NOT DISTINCT`) evita destinos duplicados. Alocação sem parcela é entrada ou venda não parcelada. Valor pago, saldo e situação de parcelas não são armazenados. `StockMovement` liga movimentações a itens de compra ou venda, usuário e, em ajustes manuais, a um detalhe `StockAdjustment` com motivo e saldos anterior/contado. Motivos usam a tabela/model `motivos`; detalhes de ajuste usam `ajustes_estoque`.
 
 `cargos` (`id`, `name`, `slug` único, timestamps) guarda os cargos Root e Administrador, inseridos por migration de dados idempotente. `users` ganhou `cargo_id` (obrigatório, FK `restrict`), `ativo` (padrão `true`), `must_change_password` (padrão `false`) e `last_login_at`. O índice único parcial `users_single_root_unique` (`cargo_id` onde o cargo é o Root) limita o sistema a uma conta Root. Esses três campos de acesso não são `fillable`: só `RegisterUser`, `UserController` e `PasswordController` os gravam, explicitamente.
 
@@ -78,7 +80,9 @@ Confira os arquivos em `database/migrations/` antes de mudar precisão ou constr
 - `ConfirmPurchase`: entrada e atualização do custo médio.
 - `CancelPurchase`: cancelamento e estorno da entrada, condicionado ao saldo.
 - `RegisterStockMovement`: entrada/saída manual com motivo e justificativa.
-- `RegisterCustomerPayment`: idempotência por token e alocação cronológica em vendas abertas.
+- `RegisterSale`: também grava o parcelamento (cronograma e entrada) na mesma transação; `planInstallments` é compartilhado com a prévia.
+- `PlanPaymentDistribution`: serviço único de distribuição (obrigações, prioridade por vencimento, regra de menor saldo, antecipação, modo manual e assinatura da prévia).
+- `RegisterCustomerPayment`: idempotência por token, lock do cliente e gravação de um pagamento com várias alocações nos escopos cliente, venda ou parcela.
 - `LoadAutocompleteOptions` e `AutocompleteController`: carga inicial limitada e busca autenticada assíncrona.
 - `RegisterUser`: cria usuárias (comando e módulo Segurança), nunca sobrescreve; Root único sob lock e índice parcial.
 - `RevokeUserSessions`: encerra sessões (driver `database`) e troca o `remember_token` ao desativar ou redefinir a senha.

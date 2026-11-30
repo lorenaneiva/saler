@@ -43,15 +43,35 @@ Este documento separa o que o código atual evidencia do que o requisito origina
 - Subtotal é preço × quantidade; total é subtotal agregado menos desconto da venda. O desconto não pode exceder o subtotal. Valores financeiros são decimal de 2; custo histórico do item é decimal de 4.
 - `Product::profitMargin()` calcula `(preço de venda − custo médio) ÷ preço de venda × 100`, arredondado a 2 casas HALF_UP. Preço zero resulta em margem indisponível. Esta é margem sobre preço de venda, não markup sobre custo.
 - O status operacional da venda tem apenas `completed` no código observado. Não há cancelamento de venda implementado.
+- Envio duplicado: o formulário de venda envia `submission_token` (UUID, `sales.submission_token` único e opcional); reenviar não cria venda, parcelas, entrada nem baixa de estoque novas.
+
+## Parcelamento (crediário) — implementado em 30/11/2026
+
+Evidência: `RegisterSale`, `SaleInstallment`, `PlanPaymentDistribution`, `RegisterCustomerPayment`, migrations de 30/11/2026, `SaleInstallmentTest` e `InstallmentPaymentTest`.
+
+- “Parcelar?” (Não por padrão) na seção Financeiro da nova venda. Parcelamento é crediário, pago diretamente à loja; cartão de crédito parcelado pela operadora é pagamento integral (método Cartão de crédito) e não gera parcelas nem contas a receber.
+- Campos: entrada opcional (com forma de pagamento obrigatória quando > 0), quantidade de parcelas (2 a 48) e vencimento da 1ª parcela (não anterior à data da venda). Mensal e sem juros; sem multa nem renegociação.
+- Saldo parcelado = total da venda (já com desconto) − entrada. Exige saldo positivo e entrada menor que o total. A venda sempre tem cliente (já obrigatório).
+- Valor da parcela = saldo ÷ quantidade truncado no centavo (`BigDecimal`, sem float); a diferença de arredondamento vai para a última parcela, então a soma é sempre exata (ex.: 100,00 em 3 → 33,33 + 33,33 + 33,34).
+- Vencimentos mensais mantêm o dia escolhido; meses curtos usam o último dia (31/01 → 28/02 → 31/03).
+- A prévia das parcelas no formulário é calculada no servidor (`sales.installments.preview`) por `RegisterSale::planInstallments`, o mesmo código da gravação. Nada é gravado até a venda ser concluída; tudo (venda, itens, estoque, parcelas e entrada) é uma transação.
+- A entrada é um pagamento comum (`payments`), com data da venda, alocado à venda sem parcela. Venda com data futura não aceita entrada.
+- Persistido por parcela: número, vencimento e valor original. Valor pago, saldo e situação são **derivados** das alocações. Situações: A vencer, Vence hoje, Vencida, Paga; “Parcialmente paga” é exibida junto da situação de vencimento, então uma parcela vencida com pagamento parcial mostra as duas.
+- Saldo da venda parcelada = total − todas as alocações da venda = soma dos saldos das parcelas (a entrada abate o total, não as parcelas). Por isso dívida e parcelas nunca são somadas juntas: totais do cliente e da venda continuam vindo de `sales.total − alocações`.
+- Vendas anteriores não ganham parcelas; seguem como “não parceladas”.
 
 ## Pagamentos e vendas a prazo
 
 - Pagamento pertence a um cliente e usuário; guarda valor, data, método, observação e token de submissão. Métodos existentes: dinheiro, Pix, cartão de crédito, cartão de débito, transferência e outros. Não existe parcela como método de pagamento.
-- Token único por cliente torna reenvio da mesma submissão idempotente. Pagamento registrado pelo perfil do cliente é aplicado às vendas concluídas com saldo em aberto na ordem do menor saldo atual (empate: venda mais antiga, depois menor ID), quitando cada uma antes de passar à próxima e abatendo parcialmente a última; `PlanPaymentDistribution` calcula essa ordem tanto para a prévia do drawer quanto para o registro, e o registro recusa a operação se a distribuição mudou desde a prévia (assinatura `distribution_signature`). Pagamento registrado na tela da venda vai só para aquela venda, limitado ao saldo dela. Pagamentos anteriores nunca são redistribuídos. Uma única entrada financeira pode criar várias alocações.
+- Token único por cliente torna reenvio da mesma submissão idempotente. `PlanPaymentDistribution` é o único serviço de distribuição: calcula a prévia dos drawers e o registro (`RegisterCustomerPayment`), e o registro recusa a operação se a distribuição mudou desde a prévia (assinatura `distribution_signature`, que inclui saldos e valores aplicados). Pagamentos anteriores nunca são redistribuídos. Uma única entrada financeira cria várias alocações (uma por venda não parcelada ou parcela), sem duplicar o recebimento.
+- Obrigações: o saldo de cada venda não parcelada e o de cada parcela. Distribuição **automática** (padrão) no perfil do cliente: 1) parcelas vencidas, 2) parcelas que vencem hoje — ambas pelo vencimento mais antigo, depois venda mais antiga (`sold_on`), menor ID da venda e número da parcela; 3) vendas não parceladas pela regra original (menor saldo, venda mais antiga, menor ID); 4) parcelas futuras, vencimento mais próximo primeiro, **só** com confirmação explícita (`anticipate`). Se o valor supera as obrigações atuais sem confirmação, o registro é recusado e a prévia oferece antecipar ou ajustar o valor.
+- Distribuição **manual** no perfil: a vendedora informa quanto vai para cada venda/parcela (inclusive futuras). A soma deve ser igual ao valor recebido e nenhum valor pode passar do saldo da obrigação.
+- Escopo: pagamento na tela da venda fica só naquela venda (venda parcelada: parcelas em ordem de vencimento, com a mesma confirmação para antecipar); “Pagar” numa parcela fica só naquela parcela, limitado ao saldo dela.
 - O valor deve ser positivo, data não futura, método permitido e não pode exceder o saldo total aberto do cliente. Excesso rejeita toda a transação; não há crédito excedente.
 - Saldo de venda é total menos somatório de alocações. Status financeiro derivado: pendente, parcialmente paga ou quitada. Venda não concluída não tem saldo reportado pelo método atual.
 - Perfil do cliente mostra resumo de comprado/recebido/em aberto e organiza abas Compras, Contas em aberto, Pagamentos e Cadastro (`?secao=`). Ao abrir o perfil sem seção, a aba Compras já vem aberta com todas as compras do cliente; parâmetro ausente ou inválido cai em `compras`. Pagamentos com alocações ficam em `secao=pagamentos`. A busca por contas em aberto é no perfil, não há rota dedicada de clientes devedores.
-- Não existe fluxo de estorno de pagamento; não há flag/status de pagamento cancelado.
+- Não existe fluxo de estorno de pagamento; não há flag/status de pagamento cancelado. Como saldos e situações das parcelas são derivados das alocações, um estorno futuro que remova (ou neutralize) as alocações restaura automaticamente os saldos de vendas e parcelas — comportamento coberto por teste no nível do modelo.
+- Não há edição nem cancelamento de venda pela interface (rotas inexistentes), então parcelas pagas e o histórico financeiro não podem ser alterados depois. Vendas com status diferente de `completed` (já previsto no esquema) saem das obrigações e não recebem pagamentos.
 
 ## Segurança, cargos e acesso (implementado em 27/11/2026)
 
@@ -90,10 +110,9 @@ Proposta para uma etapa futura: tabela `auditoria` (append-only) com `user_id`, 
 
 Os itens abaixo constam no PDF, mas não têm implementação completa evidenciada pelo conjunto atual de migrations, rotas, Actions e testes:
 
-- parcelamento com número de parcelas, vencimentos e pagamentos parciais por parcela (RF012); não há entidade de parcela nem vencimentos;
 - cancelamento de venda com estorno/devolução e tratamento dos pagamentos (RF009/RN005);
-- distribuição manual de pagamento, vencimentos e inadimplência; hoje a alocação automática é por ordem cronológica;
-- relatório dedicado de clientes devedores com vencidos/datas de vencimento (RF014);
+- juros, multa, renegociação de parcelas e parcelamento de vendas já registradas;
+- relatório dedicado de clientes devedores com vencidos/datas de vencimento (RF014) — hoje vencidos e vencimentos aparecem no perfil de cada cliente;
 - relatórios gerenciais, rankings, baixa saída, taxas de cartão/repasses e atalho WhatsApp (RF018–RF024);
 - estorno de pagamento com histórico identificável.
 

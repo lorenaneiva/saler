@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Expression;
 
-#[Fillable(['customer_id', 'user_id', 'sold_on', 'subtotal', 'discount', 'total', 'notes'])]
+#[Fillable(['customer_id', 'user_id', 'submission_token', 'sold_on', 'subtotal', 'discount', 'total', 'notes'])]
 class Sale extends Model
 {
     /** @use HasFactory<SaleFactory> */
@@ -109,5 +109,24 @@ class Sale extends Model
     public function items(): HasMany
     {
         return $this->hasMany(SaleItem::class);
+    }
+
+    /** @return HasMany<SaleInstallment, $this> */
+    public function installments(): HasMany
+    {
+        return $this->hasMany(SaleInstallment::class)->orderBy('number');
+    }
+
+    /** Number of installments, or null for sales paid without installments (every sale before installments existed). */
+    public function installmentCount(): ?int
+    {
+        $count = $this->installments_count ?? ($this->relationLoaded('installments') ? $this->installments->count() : $this->installments()->count());
+
+        return $count > 0 ? $count : null;
+    }
+
+    public function hasInstallments(): bool
+    {
+        return $this->installmentCount() !== null;
     }
 }

@@ -11,14 +11,14 @@ Revisão documental do código, testes, migrations, requisitos e histórico Git 
 - Consulta de estoque, histórico de movimentos, motivos e entradas/saídas manuais com auditoria (`StockTest`).
 - Venda com múltiplos itens, snapshots de preço/custo, desconto, baixa de estoque e rejeição atômica por saldo insuficiente (`SaleTest`).
 - Pagamentos de cliente com métodos definidos, alocação automática priorizando a quitação das compras com menor saldo (com prévia da distribuição no drawer), pagamento direto por venda, saldo em aberto, idempotência da submissão e rejeição de excesso (`CustomerPaymentTest`). Perfil apresenta compra/pagamento e resumo financeiro.
+- Parcelamento (30/11/2026): venda parcelada com entrada opcional e prévia das parcelas; seção Parcelas na venda com pagamento por parcela; perfil com situação das contas (vencido, vence hoje, não parceladas, a vencer, próximo vencimento) e aba Parcelas; distribuição automática por vencimento com antecipação confirmada e distribuição manual (`SaleInstallmentTest`, `InstallmentPaymentTest`).
 - Combobox/autocomplete global com busca local/assíncrona; drawer de produto reaproveita formulário; busca nas listagens (`AutocompleteTest`, `ListSearchTest`).
 - Componente comum de moeda com saída de duas casas brasileiras (`MoneyFormattingTest`) e cálculos JS de preço/margem cobertos por testes unitários.
 
 ## Parcial ou não implementado perante o requisito
 
-- Requisitos RF012 de parcelamento, vencimentos e alocação por parcela não aparecem no esquema nem nos fluxos.
 - Cancelamento de venda com preservação do histórico e estorno/devolução não tem rota/Action.
-- Distribuição manual de pagamento, estorno de pagamentos, datas de vencimento/atraso e lista dedicada de clientes devedores não estão implementados. Pagamento é distribuído automaticamente entre vendas abertas antigas.
+- Estorno de pagamentos, juros/multa/renegociação e lista dedicada de clientes devedores não estão implementados.
 - Relatórios RF018–RF023 e cobrança via WhatsApp RF024 são evoluções futuras no PDF, sem telas/rotas correspondentes identificadas.
 - Produto guarda um fornecedor direto opcional; a compra preserva seu fornecedor. Não há relação produto-fornecedores múltipla como cadastro de fornecimento.
 - Requisito diz permitir cancelar compra sem entrada; o caminho da compra criada hoje confirma de imediato, embora exista estado pending e rota para cancelar/confirmar.
@@ -38,6 +38,7 @@ Revisão documental do código, testes, migrations, requisitos e histórico Git 
 
 Em 26/11/2026 a suíte PHPUnit completa (90 testes) e os testes JS de `tests/Unit/*.test.js` (8 testes) foram executados e aprovados. Não há bug de interface assumido sem evidência; itens acima são lacunas ou riscos a validar.
 
+- “Hoje” para vencimentos usa o fuso da aplicação (`UTC`), o mesmo das validações de data existentes; à noite no Brasil a data já pode ter virado. Ajustar `app.timezone` é uma decisão à parte.
 - Segurança: não há auditoria de quem confirmou/cancelou compras, editou preços/cadastros ou executou ações de Segurança (proposta em [regras de negócio](business-rules.md#histórico-de-operações-e-proposta-de-auditoria-planejado-não-implementado)). Não há recuperação de senha por e-mail: se a conta Root perder a senha, a recuperação exige acesso ao banco (ex.: rodar `app:create-user` não resolve, pois o Root já existe). A revogação imediata de sessões depende do driver `database` (usado em desenvolvimento e no Render); em outros drivers a sessão cai na requisição seguinte.
 
 ## Próximos passos recomendados

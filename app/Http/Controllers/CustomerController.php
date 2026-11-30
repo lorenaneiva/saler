@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\PlanPaymentDistribution;
 use App\Http\Requests\CustomerRequest;
 use App\Http\Requests\ListSearchRequest;
 use App\Http\TableSort;
@@ -9,9 +10,12 @@ use App\Models\Customer;
 use App\Models\Payment;
 use App\Models\PaymentAllocation;
 use App\Models\Sale;
+use App\Models\SaleInstallment;
 use Brick\Math\BigDecimal;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -41,10 +45,11 @@ class CustomerController extends Controller
         return to_route('customers.show', $customer)->with('status', 'Cliente cadastrado.');
     }
 
-    public function show(ListSearchRequest $request, Customer $customer): View
+    public function show(ListSearchRequest $request, Customer $customer, PlanPaymentDistribution $planDistribution): View
     {
+        $hasInstallments = SaleInstallment::query()->whereHas('sale', fn ($sales) => $sales->whereBelongsTo($customer))->exists();
         $section = $request->query('secao');
-        if (! in_array($section, ['compras', 'aberto', 'pagamentos', 'cadastro'], true)) {
+        if (! in_array($section, ['compras', 'aberto', 'parcelas', 'pagamentos', 'cadastro'], true) || ($section === 'parcelas' && ! $hasInstallments)) {
             $section = 'compras';
         }
 
@@ -80,13 +85,31 @@ class CustomerController extends Controller
                     ->whereColumn('sale_id', 'sales.id'));
         }
 
+        $obligations = $planDistribution->obligations($customer);
+        $installmentsSort = $request->sorting([
+            'venda' => 'sale_id',
+            'vencimento' => 'due_on',
+            'valor' => 'amount',
+        ], default: 'vencimento', key: 'ordem_parcelas', pageName: 'parcelas');
+
         return view('customers.show', [
             'customer' => $customer,
             'section' => $section,
+            'hasInstallments' => $hasInstallments,
+            'receivables' => $this->receivables($obligations),
+            'obligations' => $obligations,
+            'installments' => $section === 'parcelas'
+                ? $installmentsSort->apply(SaleInstallment::query()
+                    ->whereHas('sale', fn ($sales) => $sales->whereBelongsTo($customer)->where('status', Sale::Completed))
+                    ->where('amount', '>', PaymentAllocation::query()->selectRaw('COALESCE(SUM(amount), 0)')->whereColumn('sale_installment_id', 'sale_installments.id')))
+                    ->withPaidTotal()->with(['sale' => fn ($sales) => $sales->select('id', 'sold_on')->withCount('installments')])
+                    ->paginate(self::PerPage, pageName: 'parcelas')->withQueryString()
+                : null,
+            'installmentsSort' => $installmentsSort,
             'sales' => in_array($section, ['compras', 'aberto'], true) ? $sales->paginate(self::PerPage)->withQueryString() : null,
             'payments' => $section === 'pagamentos'
                 ? $paymentsSort->apply($request->filter($customer->payments(), ['id', 'notes'], 'q_pagamentos', ['method' => Payment::Methods]))
-                    ->with('allocations')->paginate(self::PerPage, pageName: 'pagamentos')->withQueryString()
+                    ->with('allocations.installment:id,number')->paginate(self::PerPage, pageName: 'pagamentos')->withQueryString()
                 : null,
             'salesSort' => $salesSort,
             'paymentsSort' => $paymentsSort,
@@ -96,6 +119,29 @@ class CustomerController extends Controller
             'outstandingTotal' => (string) BigDecimal::of($summary->outstanding)->toScale(2),
             'openSalesCount' => $summary->open_sales,
         ]);
+    }
+
+    /**
+     * Splits what the customer owes by due situation. The parts always add up to the open balance, since
+     * a sale in installments is owed only through its installments.
+     *
+     * @param  Collection<int, array{group: string, due_on: ?CarbonImmutable, balance: BigDecimal}>  $obligations
+     * @return array{overdue: BigDecimal, due_today: BigDecimal, open_sales: BigDecimal, upcoming: BigDecimal, next_due_on: ?CarbonImmutable, next_due_amount: BigDecimal}
+     */
+    private function receivables(Collection $obligations): array
+    {
+        $sum = fn (Collection $items): BigDecimal => $items->reduce(fn (BigDecimal $total, array $item): BigDecimal => $total->plus($item['balance']), BigDecimal::zero()->toScale(2));
+        $nextDueOn = $obligations->whereIn('group', [PlanPaymentDistribution::DueToday, PlanPaymentDistribution::Upcoming])->pluck('due_on')
+            ->sortBy(fn (CarbonImmutable $dueOn): string => $dueOn->toDateString())->first();
+
+        return [
+            'overdue' => $sum($obligations->where('group', PlanPaymentDistribution::Overdue)),
+            'due_today' => $sum($obligations->where('group', PlanPaymentDistribution::DueToday)),
+            'open_sales' => $sum($obligations->where('group', PlanPaymentDistribution::OpenSale)),
+            'upcoming' => $sum($obligations->where('group', PlanPaymentDistribution::Upcoming)),
+            'next_due_on' => $nextDueOn,
+            'next_due_amount' => $sum($obligations->filter(fn (array $obligation): bool => $nextDueOn !== null && $obligation['due_on']?->isSameDay($nextDueOn) && $obligation['group'] !== PlanPaymentDistribution::Overdue)),
+        ];
     }
 
     public function edit(Customer $customer): View

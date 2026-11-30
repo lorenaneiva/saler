@@ -46,7 +46,7 @@ class PaymentDistributionTest extends TestCase
             ->assertSeeTextInOrder(['#'.$third->id, 'Quitada', 'R$ 150,00', 'R$ 150,00', 'R$ 0,00'])
             ->assertSeeTextInOrder(['#'.$second->id, 'Quitada', 'R$ 200,00', 'R$ 200,00', 'R$ 0,00'])
             ->assertSeeTextInOrder(['#'.$first->id, 'Parcial', 'R$ 1.000,00', 'R$ 50,00', 'R$ 950,00'])
-            ->assertSeeTextInOrder(['Total do pagamento', 'R$ 400,00', 'Compras que serão quitadas', '2', 'Compras com pagamento parcial', '1', 'Saldo do cliente após o pagamento', 'R$ 950,00']);
+            ->assertSeeTextInOrder(['Total do pagamento', 'R$ 400,00', 'Contas que serão quitadas', '2', 'Contas com pagamento parcial', '1', 'Saldo do cliente após o pagamento', 'R$ 950,00']);
 
         $this->pay('400.00')->assertSessionHasNoErrors();
 
@@ -86,7 +86,7 @@ class PaymentDistributionTest extends TestCase
         $settledPayment->allocations()->create(['sale_id' => $settled->id, 'amount' => '40.00']);
 
         $this->preview('60.75')->assertOk()->assertDontSeeText('#'.$cancelled->id)->assertDontSeeText('#'.$settled->id)
-            ->assertSeeTextInOrder(['Compras que serão quitadas', '3', 'Saldo do cliente após o pagamento', 'R$ 0,00']);
+            ->assertSeeTextInOrder(['Contas que serão quitadas', '3', 'Saldo do cliente após o pagamento', 'R$ 0,00']);
         $this->pay('60.75')->assertSessionHasNoErrors();
 
         $this->assertAllocations([$sales[0]->id => '10.00', $sales[1]->id => '20.50', $sales[2]->id => '30.25']);
