@@ -38,7 +38,7 @@ Revisão documental do código, testes, migrations, requisitos e histórico Git 
 
 Em 26/11/2026 a suíte PHPUnit completa (90 testes) e os testes JS de `tests/Unit/*.test.js` (8 testes) foram executados e aprovados. Não há bug de interface assumido sem evidência; itens acima são lacunas ou riscos a validar.
 
-- “Hoje” para vencimentos usa o fuso da aplicação (`UTC`), o mesmo das validações de data existentes; à noite no Brasil a data já pode ter virado. Ajustar `app.timezone` é uma decisão à parte.
+- Fuso horário (30/11/2026): `app.timezone` é `America/Belem` (fixo no config, não por variável de ambiente). “Hoje” das validações, vencimentos e situações das parcelas segue o horário local. A migration `convert_timestamps_to_local_timezone` reescreveu os timestamps gravados em UTC como horário de Belém, mantendo o mesmo instante (`LocalTimezoneTest`). `failed_jobs.failed_at` continua no relógio do banco (UTC).
 - Segurança: não há auditoria de quem confirmou/cancelou compras, editou preços/cadastros ou executou ações de Segurança (proposta em [regras de negócio](business-rules.md#histórico-de-operações-e-proposta-de-auditoria-planejado-não-implementado)). Não há recuperação de senha por e-mail: se a conta Root perder a senha, a recuperação exige acesso ao banco (ex.: rodar `app:create-user` não resolve, pois o Root já existe). A revogação imediata de sessões depende do driver `database` (usado em desenvolvimento e no Render); em outros drivers a sessão cai na requisição seguinte.
 
 ## Próximos passos recomendados
