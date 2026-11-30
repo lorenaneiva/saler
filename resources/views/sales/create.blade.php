@@ -74,7 +74,7 @@
                     <div class="payment-mode" role="radiogroup" aria-labelledby="installment-plan-label">
                         @foreach (['0' => 'Não', '1' => 'Sim'] as $value => $label)
                             <label>
-                                <input type="radio" name="installment_plan" value="{{ $value }}" data-installment-toggle @checked($isInstallmentPlan === ($value === '1'))>
+                                <input type="radio" name="installment_plan" value="{{ $value }}" data-installment-toggle @checked($isInstallmentPlan === ((string) $value === '1'))>
                                 <span>{{ $label }}</span>
                             </label>
                         @endforeach

@@ -176,7 +176,18 @@ class SaleInstallmentTest extends TestCase
             ->getContent();
 
         $this->assertMatchesRegularExpression('/data-installment-fields\s+hidden\s*>/', $page);
+        $this->assertDoesNotMatchRegularExpression('/name="installment_plan" value="1"[^>]*checked/', $page);
         $this->assertMatchesRegularExpression('/name="installment_count"[^>]*\sdisabled/', $page);
+    }
+
+    public function test_sale_form_keeps_the_chosen_option_after_a_validation_error(): void
+    {
+        $page = $this->from(route('sales.create'))->followingRedirects()
+            ->post(route('sales.store'), ['customer_id' => $this->customer->id, 'sold_on' => '2026-11-30', 'items' => []] + $this->plan(count: 3, firstDueOn: '2026-12-10'))
+            ->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('/name="installment_plan" value="1"[^>]*checked/', $page);
+        $this->assertDoesNotMatchRegularExpression('/name="installment_plan" value="0"[^>]*checked/', $page);
     }
 
     /** @return array<string, string> */
