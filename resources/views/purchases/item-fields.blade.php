@@ -4,14 +4,15 @@
     $creatingProduct = array_key_exists('new_product', $item) || $products->isEmpty();
 @endphp
 
-<div data-item-row class="grid gap-3 border border-slate-200 p-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto] lg:items-end">
+<div data-item-row class="grid gap-3 border border-slate-200 p-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto] lg:items-end">
     <div class="flex flex-wrap items-end gap-2">
         <label class="grid min-w-0 flex-1 gap-2 text-sm font-medium">
             <span>Produto <x-required-mark /></span>
             <select @if (! $creatingProduct) name="items[{{ $index }}][product_id]" @endif data-product-select class="field" required data-autocomplete-url="{{ route('autocomplete.options', 'purchase-products') }}">
                 <option value="">Selecione</option>
                 @foreach ($products as $product)
-                    <option value="{{ $product->id }}" @selected(! $creatingProduct && ($item['product_id'] ?? null) == $product->id)>{{ $product->name }}</option>
+                    <option value="{{ $product->id }}" @selected(! $creatingProduct && ($item['product_id'] ?? null) == $product->id)
+                        data-sale-price="{{ $product->sale_price }}" data-last-unit-cost="{{ $product->last_unit_cost }}">{{ $product->name }}</option>
                 @endforeach
                 <option value="new" data-autocomplete-pinned @selected($creatingProduct)>Cadastrar novo produto</option>
             </select>
@@ -32,6 +33,12 @@
                 min="{{ $min }}" max="{{ $max }}" step="{{ $step }}" value="{{ is_scalar($value) ? $value : '' }}" @required($required)>
         </label>
     @endforeach
+    @php($salePrice = $item['sale_price'] ?? null)
+    <label data-existing-product-field class="grid gap-2 text-sm font-medium" @if ($creatingProduct) hidden @endif>
+        <span>Preço de venda (R$) <x-required-mark /></span>
+        <input name="items[{{ $index }}][sale_price]" data-item-field="sale_price" type="number" class="field"
+            min="0" max="9999999999.99" step="0.01" value="{{ is_scalar($salePrice) ? $salePrice : '' }}" required @disabled($creatingProduct)>
+    </label>
     <button type="button" data-remove-item class="button-secondary disabled:opacity-50">Remover</button>
     <fieldset data-new-product-fields @if (! $creatingProduct) hidden disabled @endif
         class="border border-slate-200 bg-slate-50 p-3 sm:col-span-2 lg:col-span-full">

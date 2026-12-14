@@ -363,6 +363,11 @@ document.querySelectorAll('[data-line-editor]').forEach((editor) => {
                 row.querySelector('[data-create-product]').hidden = isNewProduct;
                 productFields.hidden = !isNewProduct;
                 productFields.disabled = !isNewProduct;
+                const existingProductField = row.querySelector('[data-existing-product-field]');
+                if (existingProductField) {
+                    existingProductField.hidden = isNewProduct;
+                    existingProductField.querySelector('input').disabled = isNewProduct;
+                }
                 productFields.querySelectorAll('[data-new-product-field]').forEach((field) => {
                     field.name = `items[${index}][new_product][${field.dataset.newProductField}]`;
                 });
@@ -397,8 +402,31 @@ document.querySelectorAll('[data-line-editor]').forEach((editor) => {
         focusNextStop(addItem.form, addItem);
     });
 
+    // Ao trocar o produto da linha, traz o preço de venda atual e o custo da última compra confirmada; os dois seguem editáveis.
+    // O produto de cada linha é lembrado, então reescolher o mesmo produto (ou recarregar com old()) não apaga o que foi digitado.
+    items.querySelectorAll('[data-product-select]').forEach((productSelect) => {
+        productSelect.dataset.filledFor = productSelect.value;
+    });
+
+    function fillFromProduct(row, productSelect) {
+        const option = productSelect.selectedOptions[0];
+        const salePrice = row.querySelector('[data-item-field="sale_price"]');
+        const unitCost = row.querySelector('[data-item-field="unit_cost"]');
+        const changed = productSelect.dataset.filledFor !== productSelect.value;
+        productSelect.dataset.filledFor = productSelect.value;
+        if (!changed || !option?.value || option.value === 'new') {
+            return;
+        }
+
+        if (salePrice) {
+            salePrice.value = option.dataset.salePrice ?? '';
+        }
+        unitCost.value = option.dataset.lastUnitCost ?? '';
+    }
+
     items.addEventListener('change', (event) => {
         if (event.target.matches('[data-product-select]')) {
+            fillFromProduct(event.target.closest('[data-item-row]'), event.target);
             updateRows();
         }
     });

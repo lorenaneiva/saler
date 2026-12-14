@@ -22,7 +22,7 @@ class RegisterPurchase
      *     supplier_id: int|numeric-string,
      *     purchased_on: string,
      *     submission_token?: ?string,
-     *     items: list<array{product_id?: ?int, new_product?: array{name: string, category_id: int, sale_price: numeric-string, barcode?: ?string}, quantity: int|numeric-string, unit_cost: numeric-string, discount?: ?numeric-string}>
+     *     items: list<array{product_id?: ?int, new_product?: array{name: string, category_id: int, sale_price: numeric-string, barcode?: ?string}, sale_price?: ?numeric-string, quantity: int|numeric-string, unit_cost: numeric-string, discount?: ?numeric-string}>
      * }  $data
      */
     public function handle(User $user, array $data): Purchase
@@ -52,9 +52,11 @@ class RegisterPurchase
                 foreach ($items as $item) {
                     if (isset($item['new_product'])) {
                         $item['product_id'] = Product::query()->create([...$item['new_product'], 'supplier_id' => $purchase->supplier_id])->id;
-                        unset($item['new_product']);
+                    } elseif (isset($item['sale_price'])) {
+                        $this->updateSalePrice($item['product_id'], $item['sale_price']);
                     }
 
+                    unset($item['new_product'], $item['sale_price']);
                     $purchase->items()->create($item);
                 }
 
@@ -65,5 +67,17 @@ class RegisterPurchase
         } catch (UniqueConstraintViolationException $exception) {
             return $token !== null ? Purchase::query()->where('submission_token', $token)->firstOr(fn () => throw $exception) : throw $exception;
         }
+    }
+
+    /** The sale price informed on the purchase becomes the product's price; an unchanged price leaves the product untouched. */
+    private function updateSalePrice(int|string $productId, string $salePrice): void
+    {
+        $product = Product::query()->findOrFail($productId);
+
+        if (BigDecimal::of($product->sale_price)->isEqualTo($salePrice)) {
+            return;
+        }
+
+        $product->update(['sale_price' => $salePrice]);
     }
 }

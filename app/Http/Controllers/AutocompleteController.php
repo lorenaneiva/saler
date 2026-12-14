@@ -15,7 +15,7 @@ class AutocompleteController extends Controller
         $query = match ($source) {
             'customers' => Customer::query(),
             'sale-products' => Product::query()->where('is_active', true)->where('stock_quantity', '>', 0),
-            'purchase-products' => Product::query()->where('is_active', true),
+            'purchase-products' => Product::query()->where('is_active', true)->select(['id', 'name', 'sale_price'])->withLastPurchaseCost(),
             default => abort(404),
         };
         $pattern = '%'.addcslashes($request->term(), '%_\\').'%';
@@ -39,6 +39,10 @@ class AutocompleteController extends Controller
                 'label' => $source === 'sale-products'
                     ? $record->name.' · R$ '.number_format((float) $record->sale_price, 2, ',', '.').' · '.$record->stock_quantity.' em estoque'
                     : $record->name,
+                ...($source === 'purchase-products' ? ['data' => [
+                    'sale_price' => $record->sale_price,
+                    'last_unit_cost' => $record->last_unit_cost,
+                ]] : []),
             ]),
             'next_page' => $results->hasMorePages() ? $results->currentPage() + 1 : null,
         ]);

@@ -37,6 +37,7 @@ class Product extends Model
         return [
             'sale_price' => 'decimal:2',
             'average_cost' => 'decimal:4',
+            'last_unit_cost' => 'decimal:2',
             'stock_quantity' => 'integer',
             'is_active' => 'boolean',
         ];
@@ -69,6 +70,26 @@ class Product extends Model
     protected function withRegisteredCost(Builder $query): void
     {
         $query->withExists(['stockMovements as has_registered_cost' => fn (Builder $movements) => $movements->where('type', StockMovement::PurchaseEntry)]);
+    }
+
+    /**
+     * Adds `last_unit_cost`: the unit cost of this product in its most recent confirmed purchase, null when it was never bought.
+     *
+     * @param  Builder<Product>  $query
+     */
+    #[Scope]
+    protected function withLastPurchaseCost(Builder $query): void
+    {
+        $query->addSelect(['last_unit_cost' => PurchaseItem::query()
+            ->select('purchase_items.unit_cost')
+            ->join('purchases', 'purchases.id', '=', 'purchase_items.purchase_id')
+            ->whereColumn('purchase_items.product_id', 'products.id')
+            ->where('purchases.status', Purchase::Confirmed)
+            ->orderByDesc('purchases.purchased_on')
+            ->orderByDesc('purchases.id')
+            ->orderByDesc('purchase_items.id')
+            ->limit(1),
+        ]);
     }
 
     /** Sortable average cost: null while no purchase was recorded, so unknown costs sort last instead of as zero. */

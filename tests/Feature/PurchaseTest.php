@@ -50,8 +50,8 @@ class PurchaseTest extends TestCase
             'supplier_id' => $supplier->id,
             'purchased_on' => '2026-11-24',
             'items' => [
-                ['product_id' => $rice->id, 'quantity' => 3, 'unit_cost' => '20.00', 'discount' => '6.00'],
-                ['product_id' => $beans->id, 'quantity' => 2, 'unit_cost' => '7.25'],
+                ['product_id' => $rice->id, 'sale_price' => $rice->sale_price, 'quantity' => 3, 'unit_cost' => '20.00', 'discount' => '6.00'],
+                ['product_id' => $beans->id, 'sale_price' => $beans->sale_price, 'quantity' => 2, 'unit_cost' => '7.25'],
             ],
         ]);
         $purchase = Purchase::query()->sole();
@@ -106,7 +106,7 @@ class PurchaseTest extends TestCase
         $this->actingAs($user)->post(route('purchases.store'), [
             'supplier_id' => $supplier->id,
             'purchased_on' => '2026-11-24',
-            'items' => [['product_id' => $product->id, 'quantity' => 3, 'unit_cost' => '20.00']],
+            'items' => [['product_id' => $product->id, 'sale_price' => $product->sale_price, 'quantity' => 3, 'unit_cost' => '20.00']],
         ])->assertRedirect();
 
         $purchase = Purchase::query()->sole();
@@ -136,8 +136,8 @@ class PurchaseTest extends TestCase
             'supplier_id' => $supplier->id,
             'purchased_on' => '2026-11-24',
             'items' => [
-                ['product_id' => $firstProduct->id, 'quantity' => 3, 'unit_cost' => '10.00'],
-                ['product_id' => $secondProduct->id, 'quantity' => 5, 'unit_cost' => '10.00'],
+                ['product_id' => $firstProduct->id, 'sale_price' => $firstProduct->sale_price, 'quantity' => 3, 'unit_cost' => '10.00'],
+                ['product_id' => $secondProduct->id, 'sale_price' => $secondProduct->sale_price, 'quantity' => 5, 'unit_cost' => '10.00'],
             ],
         ])->assertRedirect();
 
@@ -205,6 +205,49 @@ class PurchaseTest extends TestCase
         $this->assertDatabaseHas('stock_movements', ['product_id' => $product->id, 'quantity_delta' => 4]);
     }
 
+    public function test_the_sale_price_informed_on_the_purchase_becomes_the_product_price(): void
+    {
+        $supplier = Supplier::factory()->create();
+        $repriced = Product::factory()->create(['sale_price' => '10.00']);
+        $unchanged = Product::factory()->create(['sale_price' => '7.50']);
+
+        $this->actingAs(User::factory()->create())->post(route('purchases.store'), [
+            'supplier_id' => $supplier->id,
+            'purchased_on' => '2026-11-24',
+            'items' => [
+                ['product_id' => $repriced->id, 'sale_price' => '12.90', 'quantity' => 2, 'unit_cost' => '6.00'],
+                ['product_id' => $unchanged->id, 'sale_price' => '7.5', 'quantity' => 1, 'unit_cost' => '4.00'],
+            ],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('12.90', $repriced->fresh()->sale_price);
+        $this->assertSame('7.50', $unchanged->fresh()->sale_price);
+        $this->assertSame('6.0000', $repriced->fresh()->average_cost);
+        $this->assertDatabaseHas('purchase_items', ['product_id' => $repriced->id, 'unit_cost' => '6.00']);
+    }
+
+    public function test_existing_products_require_a_valid_sale_price(): void
+    {
+        $supplier = Supplier::factory()->create();
+        $product = Product::factory()->create(['sale_price' => '10.00']);
+        $item = ['product_id' => $product->id, 'quantity' => 1, 'unit_cost' => '5.00'];
+
+        $this->actingAs(User::factory()->create())
+            ->from(route('purchases.create'))
+            ->post(route('purchases.store'), [
+                'supplier_id' => $supplier->id,
+                'purchased_on' => '2026-11-24',
+                'items' => [$item, [...$item, 'product_id' => Product::factory()->create()->id, 'sale_price' => '1.234']],
+            ])->assertRedirectToRoute('purchases.create')
+            ->assertSessionHasErrors([
+                'items.0.sale_price' => 'Informe o preço de venda do produto.',
+                'items.1.sale_price' => 'Informe um preço de venda válido, com até duas casas decimais.',
+            ]);
+
+        $this->assertDatabaseEmpty('purchases');
+        $this->assertSame('10.00', $product->fresh()->sale_price);
+    }
+
     public function test_invalid_new_product_preserves_form_values_without_creating_records(): void
     {
         $supplier = Supplier::factory()->create();
@@ -259,11 +302,11 @@ class PurchaseTest extends TestCase
         $this->assertDatabaseCount('products', 1);
     }
 
-    public function test_stock_failure_rolls_back_the_purchase_and_its_new_product(): void
+    public function test_stock_failure_rolls_back_the_purchase_its_new_product_and_price_changes(): void
     {
         $supplier = Supplier::factory()->create();
         $category = Category::factory()->create();
-        $fullProduct = Product::factory()->create(['stock_quantity' => 2147483647]);
+        $fullProduct = Product::factory()->create(['stock_quantity' => 2147483647, 'sale_price' => '10.00']);
 
         $this->actingAs(User::factory()->create())
             ->from(route('purchases.create'))
@@ -276,14 +319,14 @@ class PurchaseTest extends TestCase
                         'quantity' => 4,
                         'unit_cost' => '8.00',
                     ],
-                    ['product_id' => $fullProduct->id, 'quantity' => 1, 'unit_cost' => '5.00'],
+                    ['product_id' => $fullProduct->id, 'sale_price' => '19.90', 'quantity' => 1, 'unit_cost' => '5.00'],
                 ],
             ])
             ->assertRedirectToRoute('purchases.create')
             ->assertSessionHasErrors(['purchase' => 'O saldo de estoque ultrapassaria o limite permitido.']);
 
         $this->assertDatabaseCount('products', 1);
-        $this->assertDatabaseHas('products', ['id' => $fullProduct->id, 'stock_quantity' => 2147483647]);
+        $this->assertDatabaseHas('products', ['id' => $fullProduct->id, 'stock_quantity' => 2147483647, 'sale_price' => '10.00']);
         $this->assertDatabaseEmpty('purchases');
         $this->assertDatabaseEmpty('purchase_items');
         $this->assertDatabaseEmpty('stock_movements');
@@ -300,7 +343,7 @@ class PurchaseTest extends TestCase
             ->post(route('purchases.store'), [
                 'supplier_id' => $supplier->id,
                 'purchased_on' => '2026-11-24',
-                'items' => [['product_id' => $product->id, 'quantity' => 2, 'unit_cost' => '5.00', 'discount' => '10.01']],
+                'items' => [['product_id' => $product->id, 'sale_price' => $product->sale_price, 'quantity' => 2, 'unit_cost' => '5.00', 'discount' => '10.01']],
             ])->assertOk()
             ->assertSee('O desconto não pode ultrapassar o subtotal do item.')
             ->assertSee('value="10.01"', false);

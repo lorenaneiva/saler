@@ -166,7 +166,7 @@ class StockMovementTest extends TestCase
         $this->actingAs($user)->post(route('purchases.store'), [
             'supplier_id' => $supplier->id,
             'purchased_on' => '2026-11-24',
-            'items' => [['product_id' => $product->id, 'quantity' => 3, 'unit_cost' => '10.00']],
+            'items' => [['product_id' => $product->id, 'sale_price' => $product->sale_price, 'quantity' => 3, 'unit_cost' => '10.00']],
         ])->assertRedirect();
 
         $purchase = Purchase::query()->sole();

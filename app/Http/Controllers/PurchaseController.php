@@ -42,7 +42,11 @@ class PurchaseController extends Controller
         return view('purchases.create', [
             'categories' => Category::query()->where('is_active', true)->orderBy('name')->orderBy('id')->get(['id', 'name']),
             'suppliers' => Supplier::query()->where('is_active', true)->orderBy('name')->orderBy('id')->get(['id', 'name']),
-            'products' => $options->handle(Product::query()->where('is_active', true), $productIds, ['id', 'name']),
+            'products' => $options->handle(
+                Product::query()->where('is_active', true)->select(['id', 'name', 'sale_price'])->withLastPurchaseCost(),
+                $productIds,
+                ['id', 'name', 'sale_price'],
+            ),
         ]);
     }
 

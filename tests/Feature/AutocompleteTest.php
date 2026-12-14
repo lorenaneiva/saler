@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Customer;
 use App\Models\Product;
+use App\Models\Purchase;
 use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -42,6 +43,46 @@ class AutocompleteTest extends TestCase
             ->assertOk()->assertJsonPath('options.0.value', (string) $available->id);
         $this->getJson(route('autocomplete.options', ['source' => 'purchase-products', 'q' => 'feijão']))
             ->assertOk()->assertJsonCount(2, 'options')->assertJsonFragment(['value' => (string) $empty->id]);
+    }
+
+    public function test_purchase_product_options_bring_the_sale_price_and_the_cost_of_the_last_confirmed_purchase(): void
+    {
+        $bought = Product::factory()->create(['name' => 'Arroz', 'sale_price' => '15.90']);
+        $neverBought = Product::factory()->create(['name' => 'Arroz integral', 'sale_price' => '18.00']);
+        $this->purchaseOf($bought, '8.00', '2026-11-01', Purchase::Confirmed);
+        $this->purchaseOf($bought, '9.50', '2026-11-10', Purchase::Confirmed);
+        $this->purchaseOf($bought, '9.75', '2026-11-10', Purchase::Confirmed);
+        $this->purchaseOf($bought, '99.00', '2026-11-20', Purchase::Cancelled);
+        $this->purchaseOf($bought, '77.00', '2026-11-25', Purchase::Pending);
+
+        $this->actingAs(User::factory()->create())
+            ->getJson(route('autocomplete.options', ['source' => 'purchase-products', 'q' => 'arroz']))
+            ->assertOk()->assertExactJson([
+                'options' => [
+                    ['value' => (string) $bought->id, 'label' => 'Arroz', 'data' => ['sale_price' => '15.90', 'last_unit_cost' => '9.75']],
+                    ['value' => (string) $neverBought->id, 'label' => 'Arroz integral', 'data' => ['sale_price' => '18.00', 'last_unit_cost' => null]],
+                ],
+                'next_page' => null,
+            ]);
+    }
+
+    public function test_purchase_form_options_carry_the_sale_price_and_last_purchase_cost(): void
+    {
+        $product = Product::factory()->create(['name' => 'Arroz', 'sale_price' => '15.90']);
+        $this->purchaseOf($product, '9.50', '2026-11-10', Purchase::Confirmed);
+        Product::factory()->create(['name' => 'Feijão', 'sale_price' => '8.00']);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('purchases.create'))->assertOk()
+            ->assertSee('data-sale-price="15.90" data-last-unit-cost="9.50">Arroz', false)
+            ->assertSee('data-sale-price="8.00" data-last-unit-cost="">Feijão', false);
+    }
+
+    private function purchaseOf(Product $product, string $unitCost, string $purchasedOn, string $status): void
+    {
+        $purchase = Purchase::factory()->create(['purchased_on' => $purchasedOn, 'total' => $unitCost]);
+        $purchase->forceFill(['status' => $status])->save();
+        $purchase->items()->create(['product_id' => $product->id, 'quantity' => 1, 'unit_cost' => $unitCost, 'discount' => '0.00', 'total' => $unitCost]);
     }
 
     public function test_search_matches_decomposed_unicode_accents(): void

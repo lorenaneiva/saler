@@ -168,7 +168,7 @@ class ProductInitialPurchaseTest extends TestCase
         $this->createProduct(['name' => 'Brinco', 'sale_price' => '400.00'], ['quantity' => '5', 'unit_cost' => '250.00'])->assertCreated();
         $product = Product::query()->sole();
 
-        $this->postPurchase([['product_id' => $product->id, 'quantity' => '5', 'unit_cost' => '300.00']])->assertRedirect();
+        $this->postPurchase([['product_id' => $product->id, 'sale_price' => $product->sale_price, 'quantity' => '5', 'unit_cost' => '300.00']])->assertRedirect();
 
         $product->refresh();
         $this->assertSame(10, $product->stock_quantity);
@@ -213,7 +213,7 @@ class ProductInitialPurchaseTest extends TestCase
             'items' => [['product_id' => $product->id, 'quantity' => 1]],
         ]);
 
-        $this->postPurchase([['product_id' => $product->id, 'quantity' => '4', 'unit_cost' => '400.00']])->assertRedirect();
+        $this->postPurchase([['product_id' => $product->id, 'sale_price' => $product->sale_price, 'quantity' => '4', 'unit_cost' => '400.00']])->assertRedirect();
 
         $this->assertSame('250.0000', $sale->items()->sole()->unit_cost);
         $this->assertSame(['250.0000', '250.0000', '400.0000'], StockMovement::query()->orderBy('id')->pluck('unit_cost')->all());
@@ -224,7 +224,7 @@ class ProductInitialPurchaseTest extends TestCase
     public function test_repeated_purchase_submission_is_recorded_once(): void
     {
         $product = Product::factory()->for($this->category)->create();
-        $items = [['product_id' => $product->id, 'quantity' => '3', 'unit_cost' => '5.00']];
+        $items = [['product_id' => $product->id, 'sale_price' => $product->sale_price, 'quantity' => '3', 'unit_cost' => '5.00']];
         $token = (string) Str::uuid();
 
         $this->postPurchase($items, $token)->assertRedirect();

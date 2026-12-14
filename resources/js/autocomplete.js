@@ -270,6 +270,10 @@ class Autocomplete {
             selected = new Option(option.label, option.value);
             this.source.add(selected);
         }
+        // Dados extras da opção (`data` no JSON, em snake_case) viram data-* da <option>, como nas opções renderizadas no servidor.
+        Object.entries(option.data ?? {}).forEach(([key, value]) => {
+            selected.dataset[key.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase())] = value ?? '';
+        });
         this.source.value = selected.value;
         this.source.dispatchEvent(new Event('input', { bubbles: true }));
         this.source.dispatchEvent(new Event('change', { bubbles: true }));
