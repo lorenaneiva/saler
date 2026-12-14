@@ -178,17 +178,20 @@ export function initializeProductEditor(closeDialog) {
     }
 
     function showError(message, errors = {}) {
-        const summary = form.querySelector('[data-product-error]');
-        summary.textContent = message;
-        summary.hidden = false;
+        const unplaced = { ...errors };
         form.querySelectorAll('[data-product-field-error]').forEach((element) => {
             const messages = errors[element.dataset.productFieldError];
+            delete unplaced[element.dataset.productFieldError];
             element.textContent = messages?.join(' ') ?? '';
             element.hidden = !messages?.length;
             if (messages?.length) {
                 form.elements.namedItem(element.dataset.productFieldError).setAttribute('aria-invalid', 'true');
             }
         });
+
+        const summary = form.querySelector('[data-product-error]');
+        summary.textContent = message ?? Object.values(unplaced).flat().join(' ');
+        summary.hidden = summary.textContent === '';
     }
 
     async function submit(event) {
@@ -212,7 +215,7 @@ export function initializeProductEditor(closeDialog) {
             const response = await fetch(form.action, { method: 'POST', body, headers: { Accept: 'application/json' } });
             if (response.status === 422) {
                 const result = await response.json();
-                showError('Revise os campos indicados.', result.errors);
+                showError(null, result.errors);
             } else if (response.status === 401 || response.status === 419) {
                 showError('Sua sessão expirou. Entre novamente em outra aba e tente salvar.');
             } else if (!response.ok) {

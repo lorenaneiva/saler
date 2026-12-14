@@ -83,15 +83,17 @@ function initializeInlineEditor(editor) {
 
             if (response.status === 422) {
                 const result = await response.json();
+                const unplaced = { ...result.errors };
                 editor.querySelectorAll('[data-inline-error]').forEach((error) => {
                     const messages = result.errors?.[error.dataset.inlineError];
+                    delete unplaced[error.dataset.inlineError];
                     if (messages?.length) {
                         error.textContent = messages.join(' ');
                         error.hidden = false;
                         form.elements.namedItem(error.dataset.inlineError)?.setAttribute('aria-invalid', 'true');
                     }
                 });
-                status.textContent = 'Revise os campos indicados antes de salvar.';
+                status.textContent = Object.values(unplaced).flat().join(' ');
             } else if (response.status === 401 || response.status === 419) {
                 status.textContent = 'Sua sessão expirou. Abra o sistema em outra aba, entre novamente e tente salvar.';
             } else {
@@ -106,7 +108,7 @@ function initializeInlineEditor(editor) {
             fields.forEach((field) => { field.disabled = false; });
         }
 
-        status.hidden = false;
+        status.hidden = status.textContent === '';
         focusFormControl(fields.find((field) => field.hasAttribute('aria-invalid')) ?? status);
     });
 }
