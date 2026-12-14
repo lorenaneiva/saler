@@ -30,7 +30,7 @@ class PurchaseRequest extends FormRequest
             'items.*.new_product.name' => ['required_with:items.*.new_product', 'string', 'max:255'],
             'items.*.new_product.category_id' => ['required_with:items.*.new_product', 'integer', Rule::exists('categories', 'id')->where('is_active', true)],
             'items.*.new_product.sale_price' => ['required_with:items.*.new_product', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999.99'],
-            'items.*.new_product.barcode' => ['nullable', 'string', 'max:64'],
+            'items.*.new_product.barcode' => ['nullable', 'string', 'max:64', 'distinct', Rule::unique('products', 'barcode')],
             ...self::itemCostRules('items.*.'),
         ];
     }
@@ -95,6 +95,8 @@ class PurchaseRequest extends FormRequest
             'items.*.new_product.name.max' => 'O nome do novo produto deve ter até 255 caracteres.',
             'items.*.new_product.category_id.*' => 'Selecione uma categoria ativa para o novo produto.',
             'items.*.new_product.sale_price.*' => 'Informe um preço de venda válido para o novo produto, com até duas casas decimais.',
+            'items.*.new_product.barcode.distinct' => 'Informe códigos de barras diferentes para cada novo produto.',
+            'items.*.new_product.barcode.unique' => 'Já existe um produto com este código de barras.',
             'items.*.new_product.barcode.*' => 'Informe um código de barras de até 64 caracteres.',
             'items.*.quantity.*' => 'Informe uma quantidade inteira entre 1 e 1.000.000.',
             'items.*.unit_cost.*' => 'Informe um custo unitário válido, com até duas casas decimais.',

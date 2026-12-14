@@ -25,7 +25,7 @@ class ProductRequest extends FormRequest
                 ? ['required', 'integer', Rule::exists('suppliers', 'id')->where('is_active', true)]
                 : ['nullable', 'integer', 'exists:suppliers,id'],
             'sale_price' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999.99'],
-            'barcode' => ['nullable', 'string', 'max:64'],
+            'barcode' => ['nullable', 'string', 'max:64', Rule::unique('products', 'barcode')->ignore($this->route('product'))],
             'submission_token' => [$creating ? 'nullable' : 'prohibited', 'uuid'],
             'initial_purchase' => [$creating ? 'nullable' : 'prohibited', 'boolean'],
             ...($withInitialPurchase ? [
@@ -87,6 +87,7 @@ class ProductRequest extends FormRequest
             'sale_price.max' => 'O preço de venda excede o valor permitido.',
             'barcode.string' => 'O código de barras deve ser um texto.',
             'barcode.max' => 'O código de barras deve ter até 64 caracteres.',
+            'barcode.unique' => 'Já existe um produto com este código de barras.',
             'submission_token.*' => 'Recarregue a página antes de cadastrar o produto.',
             'initial_purchase.*' => 'A compra inicial só pode ser registrada no cadastro de um novo produto.',
             'purchased_on.*' => 'Informe uma data de compra válida.',

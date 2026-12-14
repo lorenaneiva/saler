@@ -232,6 +232,33 @@ class PurchaseTest extends TestCase
         $this->assertDatabaseEmpty('products');
     }
 
+    public function test_new_products_in_a_purchase_cannot_repeat_a_barcode(): void
+    {
+        $supplier = Supplier::factory()->create();
+        $existing = Product::factory()->create(['barcode' => '7891234567895']);
+        $newProduct = fn (string $name, string $barcode): array => [
+            'new_product' => ['name' => $name, 'category_id' => $existing->category_id, 'sale_price' => '5.00', 'barcode' => $barcode],
+            'quantity' => 1,
+            'unit_cost' => '2.00',
+        ];
+
+        $this->actingAs(User::factory()->create())
+            ->from(route('purchases.create'))
+            ->post(route('purchases.store'), [
+                'supplier_id' => $supplier->id,
+                'purchased_on' => '2026-11-24',
+                'items' => [$newProduct('Sal', '7891234567895'), $newProduct('Açúcar', '111'), $newProduct('Café', '111')],
+            ])->assertRedirectToRoute('purchases.create')
+            ->assertSessionHasErrors([
+                'items.0.new_product.barcode' => 'Já existe um produto com este código de barras.',
+                'items.1.new_product.barcode' => 'Informe códigos de barras diferentes para cada novo produto.',
+                'items.2.new_product.barcode' => 'Informe códigos de barras diferentes para cada novo produto.',
+            ]);
+
+        $this->assertDatabaseEmpty('purchases');
+        $this->assertDatabaseCount('products', 1);
+    }
+
     public function test_stock_failure_rolls_back_the_purchase_and_its_new_product(): void
     {
         $supplier = Supplier::factory()->create();

@@ -81,11 +81,7 @@ class ProductController extends Controller
         try {
             $createProduct->handle($request->user(), $request->productData(), $initialPurchase);
         } catch (QueryException $exception) {
-            if ($exception->getCode() !== '23503') {
-                throw $exception;
-            }
-
-            throw ValidationException::withMessages(['category_id' => 'Verifique se a categoria e o fornecedor selecionados ainda existem.']);
+            throw $this->constraintViolationAsValidationError($exception);
         }
 
         $message = $initialPurchase ? 'Produto cadastrado e compra inicial registrada no estoque.' : 'Produto cadastrado.';
@@ -138,11 +134,7 @@ class ProductController extends Controller
         try {
             $product->update($request->validated());
         } catch (QueryException $exception) {
-            if ($exception->getCode() !== '23503') {
-                throw $exception;
-            }
-
-            throw ValidationException::withMessages(['category_id' => 'Verifique se a categoria e o fornecedor selecionados ainda existem.']);
+            throw $this->constraintViolationAsValidationError($exception);
         }
 
         if ($request->expectsJson()) {
@@ -157,6 +149,23 @@ class ProductController extends Controller
         $product->forceFill(['is_active' => false])->save();
 
         return to_route('products.index')->with('status', 'Produto desativado.');
+    }
+
+    /**
+     * Turns a constraint the validation could not foresee (a category or supplier removed meanwhile, or a barcode
+     * saved by a concurrent request) into a form error; any other database failure is returned unchanged.
+     */
+    private function constraintViolationAsValidationError(QueryException $exception): QueryException|ValidationException
+    {
+        if ($exception->getCode() === '23503') {
+            return ValidationException::withMessages(['category_id' => 'Verifique se a categoria e o fornecedor selecionados ainda existem.']);
+        }
+
+        if ($exception->getCode() === '23505' && str_contains($exception->getMessage(), 'products_barcode_unique')) {
+            return ValidationException::withMessages(['barcode' => 'Já existe um produto com este código de barras.']);
+        }
+
+        return $exception;
     }
 
     /** @return array{product: Product, submissionToken: string, categories: Collection<int, Category>, suppliers: Collection<int, Supplier>} */
