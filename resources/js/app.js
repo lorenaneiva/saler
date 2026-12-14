@@ -7,11 +7,13 @@ import { commercialSummary, normalizePlainDecimal } from './product-pricing';
 import { renderCommercialSummary } from './commercial-summary';
 import { initializeTableFillers } from './table-fillers';
 import { focusNextStop, initializeEnterNavigation } from './form-navigation';
+import { initializeBarcodeScanner } from './barcode-scanner';
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const confirmations = new WeakSet();
 
 initializeAutocompletes();
+initializeBarcodeScanner();
 initializeEnterNavigation();
 initializeLiveSearch();
 initializePaymentDistributions();
@@ -312,7 +314,7 @@ function initializePaymentPreview(preview) {
     update();
 }
 
-// O leitor em modo teclado pode enviar Enter ao concluir a leitura; nos formulários, o Enter já avança para o próximo campo.
+// Enter no código de barras fora da navegação dos formulários não envia nada; o Enter do leitor é tratado em barcode-scanner.js.
 document.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.isComposing && !event.defaultPrevented && event.target.matches?.('[data-barcode-input]')) {
         event.preventDefault();
