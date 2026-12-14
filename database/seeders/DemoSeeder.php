@@ -225,8 +225,9 @@ class DemoSeeder extends Seeder
 
     private function pay(Customer $customer, string $amount, Carbon $paidOn, ?Sale $sale = null): void
     {
+        $sale = $sale ? Sale::query()->withPaidTotal()->findOrFail($sale->id) : null;
         $balance = $sale
-            ? Sale::query()->withPaidTotal()->findOrFail($sale->id)->outstandingAmount()
+            ? $sale->outstandingAmount()
             : $customer->sales()->where('status', Sale::Completed)->withPaidTotal()->get()
                 ->reduce(fn (BigDecimal $total, Sale $open): BigDecimal => $total->plus($open->outstandingAmount()), BigDecimal::zero());
         $amount = BigDecimal::min(BigDecimal::of($amount), $balance);
