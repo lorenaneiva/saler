@@ -52,7 +52,7 @@ class PurchaseController extends Controller
 
     public function store(PurchaseRequest $request, RegisterPurchase $registerPurchase): RedirectResponse
     {
-        $purchase = $registerPurchase->handle($request->user(), $request->validated());
+        $purchase = $registerPurchase->handle($request->user(), $request->purchase());
 
         return to_route('purchases.show', $purchase)->with('status', 'Compra registrada e estoque atualizado.');
     }

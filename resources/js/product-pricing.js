@@ -65,6 +65,22 @@ function formatHundredths(value) {
     return `${sign}${(absolute / 100n).toLocaleString('pt-BR')},${String(absolute % 100n).padStart(2, '0')}`;
 }
 
+/**
+ * Discount of a purchase item in reais. A percentage applies to the gross value (quantity × unit cost) and is rounded
+ * half up to the cent, exactly as the server converts it. Inputs are normalized decimal strings; null when unknown.
+ */
+export function purchaseDiscountAmount({ quantity = null, unitCost = null, discount = null, type = 'amount' }) {
+    if (discount === null || type !== 'percent') {
+        return discount;
+    }
+    if (!/^\d+$/.test(String(quantity ?? '')) || unitCost === null) {
+        return null;
+    }
+
+    const cents = roundedDivision(BigInt(quantity) * toUnits(unitCost, 2) * toUnits(discount, 2), 10000n);
+    return `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`;
+}
+
 export const formatCents = (cents) => (cents < 0n ? `-R$ ${formatHundredths(-cents)}` : `R$ ${formatHundredths(cents)}`);
 
 /**

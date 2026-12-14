@@ -3,7 +3,7 @@ import { focusFormControl, initializeAutocompletes, syncAutocomplete } from './a
 import { fetchLivePage, initializeLiveSearch, replaceLiveRegions } from './live-search';
 import { initializePaymentDistributions } from './payment-distribution';
 import { initializeInstallmentPlans } from './installment-plan';
-import { commercialSummary, normalizePlainDecimal } from './product-pricing';
+import { commercialSummary, normalizePlainDecimal, purchaseDiscountAmount } from './product-pricing';
 import { renderCommercialSummary } from './commercial-summary';
 import { initializeTableFillers } from './table-fillers';
 import { focusNextStop, initializeEnterNavigation } from './form-navigation';
@@ -438,11 +438,17 @@ document.querySelectorAll('[data-line-editor]').forEach((editor) => {
         }
         const value = (selector) => row.querySelector(selector)?.value ?? '';
         const quantity = value('[data-item-field="quantity"]').trim();
+        const unitCost = normalizePlainDecimal(value('[data-item-field="unit_cost"]'));
         renderCommercialSummary(summary, commercialSummary({
             salePrice: normalizePlainDecimal(value('[data-new-product-field="sale_price"]')),
             quantity: quantity === '' ? null : quantity,
-            unitCost: normalizePlainDecimal(value('[data-item-field="unit_cost"]')),
-            discount: normalizePlainDecimal(value('[data-item-field="discount"]')),
+            unitCost,
+            discount: purchaseDiscountAmount({
+                quantity: quantity === '' ? null : quantity,
+                unitCost,
+                discount: normalizePlainDecimal(value('[data-item-field="discount"]')),
+                type: value('[data-item-field="discount_type"]:checked'),
+            }),
         }));
     }
 
@@ -454,6 +460,9 @@ document.querySelectorAll('[data-line-editor]').forEach((editor) => {
     });
     items.addEventListener('change', (event) => {
         const row = event.target.closest('[data-item-row]');
+        if (event.target.matches('[data-item-field="discount_type"]')) {
+            row.querySelector('[data-item-field="discount"]').max = event.target.value === 'percent' ? '100' : '999999999999.99';
+        }
         if (row) {
             updateNewProductSummary(row);
         }

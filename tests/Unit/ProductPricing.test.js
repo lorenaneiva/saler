@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commercialSummary, formatProductPrice, normalizePlainDecimal, parseProductPrice, productMargin } from '../../resources/js/product-pricing.js';
+import { commercialSummary, formatProductPrice, normalizePlainDecimal, parseProductPrice, productMargin, purchaseDiscountAmount } from '../../resources/js/product-pricing.js';
 
 test('converts Brazilian prices to exact decimal values for saving', () => {
     for (const [input, expected] of [
@@ -82,4 +82,14 @@ test('uses the registered average cost and leaves profit and margin unknown with
     assert.equal(unknown.profit, null);
     assert.equal(unknown.margin, null);
     assert.equal(commercialSummary({ salePrice: '0.00', averageCost: '1.0000' }).margin, null);
+});
+
+test('converts a purchase discount in percent to reais the way the server does', () => {
+    assert.equal(purchaseDiscountAmount({ quantity: '3', unitCost: '10.00', discount: '10.00', type: 'percent' }), '3.00');
+    assert.equal(purchaseDiscountAmount({ quantity: '1', unitCost: '0.05', discount: '50.00', type: 'percent' }), '0.03', 'half up');
+    assert.equal(purchaseDiscountAmount({ quantity: '7', unitCost: '3.33', discount: '12.50', type: 'percent' }), '2.91');
+    assert.equal(purchaseDiscountAmount({ quantity: '2', unitCost: '5.00', discount: '100.00', type: 'percent' }), '10.00');
+    assert.equal(purchaseDiscountAmount({ quantity: '2', unitCost: '5.00', discount: '4.00', type: 'amount' }), '4.00');
+    assert.equal(purchaseDiscountAmount({ quantity: null, unitCost: '5.00', discount: '10.00', type: 'percent' }), null);
+    assert.equal(purchaseDiscountAmount({ quantity: '2', unitCost: '5.00', discount: null, type: 'percent' }), null);
 });

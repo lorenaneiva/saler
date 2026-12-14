@@ -42,7 +42,7 @@
 
             <fieldset class="grid gap-4">
                 <legend class="mb-3 text-lg font-semibold">Itens da compra</legend>
-                <p class="text-sm text-slate-600">Informe o desconto em reais para o total de cada item.</p>
+                <p class="text-sm text-slate-600">O desconto é opcional e incide sobre o custo de compra do item (quantidade × custo unitário). Informe em reais ou em porcentagem.</p>
                 <div data-line-items class="grid gap-3">
                     @foreach ($rows as $index => $item)
                         @include('purchases.item-fields', ['index' => $index, 'item' => is_array($item) ? $item : []])

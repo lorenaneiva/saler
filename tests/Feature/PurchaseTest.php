@@ -226,6 +226,68 @@ class PurchaseTest extends TestCase
         $this->assertDatabaseHas('purchase_items', ['product_id' => $repriced->id, 'unit_cost' => '6.00']);
     }
 
+    public function test_item_discount_can_be_given_in_percent_of_the_gross_cost(): void
+    {
+        $supplier = Supplier::factory()->create();
+        $tenPercent = Product::factory()->create(['sale_price' => '20.00']);
+        $roundedPercent = Product::factory()->create(['sale_price' => '9.00']);
+        $inReais = Product::factory()->create(['sale_price' => '9.00']);
+
+        $this->actingAs(User::factory()->create())->post(route('purchases.store'), [
+            'supplier_id' => $supplier->id,
+            'purchased_on' => '2026-11-24',
+            'items' => [
+                ['product_id' => $tenPercent->id, 'sale_price' => '20.00', 'quantity' => 3, 'unit_cost' => '10.00', 'discount' => '10', 'discount_type' => 'percent'],
+                ['product_id' => $roundedPercent->id, 'sale_price' => '9.00', 'quantity' => 7, 'unit_cost' => '3.33', 'discount' => '12.5', 'discount_type' => 'percent'],
+                ['product_id' => $inReais->id, 'sale_price' => '9.00', 'quantity' => 2, 'unit_cost' => '5.00', 'discount' => '4.00', 'discount_type' => 'amount'],
+            ],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('purchase_items', ['product_id' => $tenPercent->id, 'discount' => '3.00', 'total' => '27.00']);
+        $this->assertDatabaseHas('purchase_items', ['product_id' => $roundedPercent->id, 'discount' => '2.91', 'total' => '20.40']);
+        $this->assertDatabaseHas('purchase_items', ['product_id' => $inReais->id, 'discount' => '4.00', 'total' => '6.00']);
+        $this->assertSame('9.0000', $tenPercent->fresh()->average_cost);
+        $this->assertSame('53.40', Purchase::query()->sole()->total);
+    }
+
+    public function test_percent_discounts_are_limited_to_the_whole_cost(): void
+    {
+        $supplier = Supplier::factory()->create();
+        $product = Product::factory()->create(['sale_price' => '10.00']);
+        $item = ['product_id' => $product->id, 'sale_price' => '10.00', 'quantity' => 2, 'unit_cost' => '5.00'];
+
+        $this->actingAs(User::factory()->create())
+            ->from(route('purchases.create'))
+            ->post(route('purchases.store'), [
+                'supplier_id' => $supplier->id,
+                'purchased_on' => '2026-11-24',
+                'items' => [[...$item, 'discount' => '100.01', 'discount_type' => 'percent']],
+            ])->assertRedirectToRoute('purchases.create')
+            ->assertSessionHasErrors(['items.0.discount' => 'O desconto em porcentagem deve ser de até 100%.']);
+
+        $this->post(route('purchases.store'), [
+            'supplier_id' => $supplier->id,
+            'purchased_on' => '2026-11-24',
+            'items' => [[...$item, 'discount' => '5', 'discount_type' => 'fraction']],
+        ])->assertSessionHasErrors(['items.0.discount_type' => 'Escolha se o desconto é em reais ou em porcentagem.']);
+
+        $this->assertDatabaseEmpty('purchases');
+        $form = $this->followingRedirects()->post(route('purchases.store'), [
+            'supplier_id' => $supplier->id,
+            'purchased_on' => '2026-11-24',
+            'items' => [[...$item, 'discount' => '150', 'discount_type' => 'percent']],
+        ])->assertOk()->assertSee('value="150"', false)->getContent();
+        $this->assertMatchesRegularExpression('/name="items\[0\]\[discount\]"[^>]+max="100"/', $form);
+        $this->assertMatchesRegularExpression('/value="percent"\s+aria-label="Em porcentagem"\s+checked/', $form);
+
+        $this->post(route('purchases.store'), [
+            'supplier_id' => $supplier->id,
+            'purchased_on' => '2026-11-24',
+            'items' => [[...$item, 'discount' => '100', 'discount_type' => 'percent']],
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('purchase_items', ['product_id' => $product->id, 'discount' => '10.00', 'total' => '0.00']);
+    }
+
     public function test_existing_products_require_a_valid_sale_price(): void
     {
         $supplier = Supplier::factory()->create();
