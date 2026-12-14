@@ -6,11 +6,13 @@ import { initializeInstallmentPlans } from './installment-plan';
 import { commercialSummary, normalizePlainDecimal } from './product-pricing';
 import { renderCommercialSummary } from './commercial-summary';
 import { initializeTableFillers } from './table-fillers';
+import { focusNextStop, initializeEnterNavigation } from './form-navigation';
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const confirmations = new WeakSet();
 
 initializeAutocompletes();
+initializeEnterNavigation();
 initializeLiveSearch();
 initializePaymentDistributions();
 initializeInstallmentPlans();
@@ -310,9 +312,9 @@ function initializePaymentPreview(preview) {
     update();
 }
 
-// O leitor em modo teclado pode enviar Enter ao concluir a leitura.
+// O leitor em modo teclado pode enviar Enter ao concluir a leitura; nos formulários, o Enter já avança para o próximo campo.
 document.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.isComposing && event.target.matches?.('[data-barcode-input]')) {
+    if (event.key === 'Enter' && !event.isComposing && !event.defaultPrevented && event.target.matches?.('[data-barcode-input]')) {
         event.preventDefault();
         event.target.select();
     }
@@ -376,6 +378,21 @@ document.querySelectorAll('[data-line-editor]').forEach((editor) => {
         initializeAutocompletes(items.lastElementChild);
         updateRows();
         focusFormControl(items.lastElementChild.querySelector('select'));
+    });
+
+    // Enter no produto de uma linha nova, ainda vazia, desiste dela e segue para o que vem depois do botão de adicionar.
+    items.addEventListener('keydown', (event) => {
+        const row = items.lastElementChild;
+        const product = row?.querySelector('select');
+        if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented || items.children.length === 1
+            || !product || product.value !== '' || event.target.closest('.autocomplete')?.querySelector('select') !== product) {
+            return;
+        }
+
+        event.preventDefault();
+        row.remove();
+        updateRows();
+        focusNextStop(addItem.form, addItem);
     });
 
     items.addEventListener('change', (event) => {

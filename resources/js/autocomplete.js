@@ -285,9 +285,9 @@ class Autocomplete {
             const direction = event.key === 'ArrowDown' ? 1 : -1;
             if (direction > 0 && this.activeIndex === this.options.length - 1 && this.nextPage) { this.load(this.nextPage); }
             this.highlight(nextAutocompleteIndex(this.activeIndex, direction, this.options.length));
-        } else if (event.key === 'Enter') {
-            event.preventDefault();
-            if (!this.opened) { this.open(false); } else { this.choose(this.options[this.activeIndex]); }
+        } else if (event.key === 'Enter' && this.opened) {
+            this.choose(this.options[this.activeIndex]);
+            this.close();
         } else if (event.key === 'Escape' && this.opened) {
             event.preventDefault();
             event.stopPropagation();
