@@ -16,7 +16,7 @@
 
             <fieldset class="product-field-group">
                 <legend>Identificação</legend>
-                @foreach (['name' => ['Nome do produto', 255, true], 'barcode' => ['Código de barras (opcional)', 64, false]] as $field => [$label, $maxLength, $required])
+                @foreach (['barcode' => ['Código de barras (opcional)', 64, false], 'name' => ['Nome do produto', 255, true]] as $field => [$label, $maxLength, $required])
                     @php($value = old($field, $product->{$field}))
                     <div class="grid gap-1">
                         <label for="product-{{ $field }}">{{ $label }} @if ($required)<x-required-mark />@endif</label>

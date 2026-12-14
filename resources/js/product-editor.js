@@ -300,7 +300,7 @@ export function initializeProductEditor(closeDialog) {
                     cancelEvent.preventDefault();
                     closeDialog(drawer);
                 });
-                form.elements.namedItem('name').focus({ preventScroll: true });
+                form.elements.namedItem('barcode').focus({ preventScroll: true });
             }
         } catch (error) {
             if (error.name !== 'AbortError') {
